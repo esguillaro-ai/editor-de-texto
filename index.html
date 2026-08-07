@@ -89,14 +89,33 @@
     .btn-primary:hover { background: #6d28d9; }
     .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 
-    #toast {
-      position: fixed; bottom: 24px; left: 50%;
-      transform: translateX(-50%) translateY(60px);
-      padding: 12px 24px; border-radius: 8px; font-weight: 600;
-      font-size: 14px; z-index: 999; opacity: 0;
-      transition: all 0.35s; pointer-events: none; color: white;
+    .btn-reset {
+      background: none; border: none; color: #6b7280; font-size: 14px;
+      font-weight: 600; text-decoration: underline; cursor: pointer;
+      padding: 10px 4px;
     }
-    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    .btn-reset:hover { color: #374151; }
+
+    /* Caja de código de expediente */
+    .result-box {
+      margin-top: 16px; border: 2px solid #f0ad35; background: #fdf3da;
+      border-radius: 8px; padding: 22px 20px; text-align: center;
+      animation: fadeIn 0.3s ease;
+    }
+    .result-box .result-label {
+      font-size: 14px; color: #8a5a1c; margin-bottom: 6px;
+    }
+    .result-box .result-letter {
+      font-size: 56px; font-weight: 800; color: #5c3a12; line-height: 1;
+      margin: 4px 0 10px;
+    }
+    .result-box .result-instruction {
+      font-size: 14px; font-weight: 700; color: #8a5a1c;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
 
     @media (max-width: 600px) {
       #content { padding: 0 12px 40px; margin-top: 20px; }
@@ -162,16 +181,40 @@ Módulo de envío automático de excusas por WhatsApp
 Sensor de alarma con función silenciador inteligente</div>
 
       <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <span id="status" class="status-chip status-pending">🔄 Aplicá los 3 formatos indicados</span>
-        <button id="btnGuardar" class="btn btn-primary" disabled onclick="guardar()">💾 Guardar formato</button>
+        <span id="status" class="status-chip status-pending">🔄 Aplicá los formatos que quieras y guardá</span>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button id="btnGuardar" class="btn btn-primary" onclick="guardar()">💾 Guardar formato</button>
+          <button class="btn-reset" onclick="reiniciar()">Empezar de nuevo</button>
+        </div>
+      </div>
+
+      <div id="resultBox" class="result-box" style="display:none;">
+        <div class="result-label">Código del expediente</div>
+        <div class="result-letter" id="resultLetter">–</div>
+        <div class="result-instruction">Respondé esta opción en la pregunta.</div>
       </div>
     </div>
   </div>
 
   <div id="toast"></div>
 
+  <style>
+    #toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(60px);
+      padding: 12px 24px; border-radius: 8px; font-weight: 600;
+      font-size: 14px; z-index: 999; opacity: 0;
+      transition: all 0.35s; pointer-events: none; color: white;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+
 <script>
   const fmtUsed = { bold: false, list: false, size: false };
+
+  // Guardamos el contenido original del editor tal cual carga la página,
+  // para poder restaurarlo exactamente igual al reiniciar.
+  const originalEditorHTML = document.getElementById("fmtEditor").innerHTML;
 
   function fmtExec(cmd) {
     document.getElementById("fmtEditor").focus();
@@ -233,28 +276,86 @@ Sensor de alarma con función silenciador inteligente</div>
     document.getElementById("ind-bold").className = "fmt-ind" + (fmtUsed.bold ? " done" : "");
     document.getElementById("ind-list").className = "fmt-ind" + (fmtUsed.list ? " done" : "");
     document.getElementById("ind-size").className = "fmt-ind" + (fmtUsed.size ? " done" : "");
+  }
 
-    const allDone = fmtUsed.bold && fmtUsed.list && fmtUsed.size;
-    document.getElementById("btnGuardar").disabled = !allDone;
-    if (allDone) {
-      document.getElementById("status").className = "status-chip status-ok";
-      document.getElementById("status").textContent = "✅ ¡Todos los formatos aplicados!";
-    }
+  // Calcula el código A/B/C/D según cuántos de los 3 formatos se aplicaron
+  function calcularCodigo() {
+    const total = [fmtUsed.bold, fmtUsed.list, fmtUsed.size].filter(Boolean).length;
+    if (total === 0) return "A"; // nada aplicado
+    if (total === 1) return "B"; // solo uno (negrita, o viñetas, o tamaño)
+    if (total === 2) return "C"; // viñetas y algo más (o dos cualquiera)
+    return "D";                  // los tres aplicados
   }
 
   function guardar() {
     document.getElementById("stamp").className = "stamp ok";
     document.getElementById("stamp").textContent = "✓ FORMATEADO";
+
     const btn = document.getElementById("btnGuardar");
     btn.style.background = "#059669";
     btn.textContent = "✓ Guardado";
     btn.disabled = true;
+
     const editor = document.getElementById("fmtEditor");
     editor.contentEditable = "false";
     editor.style.borderColor = "#86efac";
     editor.style.background = "#f0fdf4";
     document.querySelectorAll(".fmt-btn").forEach(b => b.disabled = true);
+
+    const status = document.getElementById("status");
+    status.className = "status-chip status-ok";
+    status.textContent = "✅ ¡Formato guardado!";
+
+    const codigo = calcularCodigo();
+    document.getElementById("resultLetter").textContent = codigo;
+    document.getElementById("resultBox").style.display = "block";
+
     showToast("✅ Formato guardado correctamente", "#059669");
+  }
+
+  function reiniciar() {
+    // Restaura el texto exactamente como estaba al cargar la página
+    const editor = document.getElementById("fmtEditor");
+    editor.innerHTML = originalEditorHTML;
+    editor.contentEditable = "true";
+    editor.style.borderColor = "";
+    editor.style.background = "";
+
+    // Resetea los indicadores de formato aplicado
+    fmtUsed.bold = false;
+    fmtUsed.list = false;
+    fmtUsed.size = false;
+
+    // Rehabilita todos los botones de la barra de herramientas
+    document.querySelectorAll(".fmt-btn").forEach(b => {
+      b.disabled = false;
+      b.classList.remove("used");
+    });
+
+    document.getElementById("ind-bold").className = "fmt-ind";
+    document.getElementById("ind-list").className = "fmt-ind";
+    document.getElementById("ind-size").className = "fmt-ind";
+
+    // Vuelve a mostrar el sello y el estado como al principio
+    const stamp = document.getElementById("stamp");
+    stamp.className = "stamp";
+    stamp.textContent = "✏️ SIN FORMATO";
+
+    const status = document.getElementById("status");
+    status.className = "status-chip status-pending";
+    status.textContent = "🔄 Aplicá los formatos que quieras y guardá";
+
+    // Rehabilita el botón guardar
+    const btnGuardar = document.getElementById("btnGuardar");
+    btnGuardar.disabled = false;
+    btnGuardar.style.background = "";
+    btnGuardar.textContent = "💾 Guardar formato";
+
+    // Oculta la caja del código de expediente
+    document.getElementById("resultBox").style.display = "none";
+    document.getElementById("resultLetter").textContent = "–";
+
+    showToast("↩ Documento reiniciado", "#374151");
   }
 
   function showToast(msg, color) {
